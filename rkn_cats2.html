@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Симулятор РКН 3D - ПАЗик Edition v2</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+    #game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    
+    #ui {
+        position: fixed; top: 20px; left: 20px;
+        color: #fff; z-index: 10; pointer-events: none;
+        text-shadow: 2px 2px 0 #000;
+    }
+    #ui h1 { font-size: 24px; color: #ffcc00; margin-bottom: 10px; }
+    #ui .stat { font-size: 18px; margin: 5px 0; }
+    .val { color: #00ff88; font-weight: bold; }
+    
+    #crosshair {
+        position: fixed; top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        width: 20px; height: 20px;
+        border: 2px solid rgba(255,255,255,0.7);
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 5;
+    }
+    #crosshair::before, #crosshair::after {
+        content: ''; position: absolute; background: rgba(255,255,255,0.7);
+    }
+    #crosshair::before { width: 2px; height: 6px; top: -8px; left: 50%; transform: translateX(-50%); }
+    #crosshair::after { width: 6px; height: 2px; left: -8px; top: 50%; transform: translateY(-50%); }
+    
+    #prompt {
+        position: fixed; bottom: 180px; left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.85);
+        color: #ffcc00;
+        padding: 15px 30px;
+        border: 2px solid #ffcc00;
+        font-size: 18px;
+        display: none;
+        z-index: 10;
+        text-align: center;
+        max-width: 500px;
+    }
+    
+    #lockHint {
+        position: fixed; top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(0,0,0,0.9);
+        color: #ffcc00;
+        padding: 20px 40px;
+        border: 2px solid #ffcc00;
+        font-size: 20px;
+        display: none;
+        z-index: 12;
+        text-align: center;
+        pointer-events: none;
+    }
+    
+    #actionMenu {
+        position: fixed; bottom: 40px; left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.95);
+        border: 2px solid #ffcc00;
+        padding: 20px;
+        display: none;
+        z-index: 15;
+        text-align: center;
+    }
+    #actionMenu h3 { color: #ffcc00; margin-bottom: 15px; font-size: 18px; }
+    .actionBtn {
+        display: block;
+        margin: 8px auto;
+        padding: 12px 25px;
+        background: transparent;
+        border: 2px solid #ffcc00;
+        color: #ffcc00;
+        font-family: inherit;
+        font-size: 16px;
+        cursor: pointer;
+        min-width: 280px;
+        transition: all 0.2s;
+    }
+    .actionBtn:hover { background: #ffcc00; color: #000; }
+    .actionBtn.danger { border-color: #ff3344; color: #ff3344; }
+    .actionBtn.danger:hover { background: #ff3344; color: #fff; }
+    .actionBtn.good { border-color: #00ff88; color: #00ff88; }
+    .actionBtn.good:hover { background: #00ff88; color: #000; }
+    
+    #notification {
+        position: fixed; top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(0,0,0,0.95);
+        border: 3px solid #ffcc00;
+        padding: 30px 50px;
+        color: #fff;
+        font-size: 22px;
+        display: none;
+        z-index: 20;
+        text-align: center;
+        max-width: 600px;
+        pointer-events: none;
+    }
+    #notification h2 { color: #ffcc00; margin-bottom: 15px; }
+    #notification .app { color: #ff3344; font-weight: bold; font-size: 26px; }
+    #notification .clean { color: #00ff88; font-weight: bold; font-size: 26px; }
+    
+    #startScreen, #endScreen {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0,0,0,0.9);
+        display: flex; flex-direction: column;
+        justify-content: center; align-items: center;
+        z-index: 100; color: #fff;
+    }
+    #startScreen h1 { font-size: 48px; color: #ffcc00; margin-bottom: 20px; text-shadow: 3px 3px 0 #c00; }
+    #startScreen p, #endScreen p { font-size: 16px; margin: 8px 0; max-width: 700px; text-align: center; line-height: 1.5; }
+    .btn {
+        margin-top: 20px; padding: 15px 40px;
+        background: #ffcc00; color: #000;
+        border: none; font-size: 20px; font-weight: bold;
+        cursor: pointer; font-family: inherit;
+        text-transform: uppercase;
+    }
+    .btn:hover { background: #fff; }
+    #endScreen h1 { font-size: 40px; color: #ff3344; margin-bottom: 20px; }
+    .hidden { display: none !important; }
+    
+    #minimap {
+        position: fixed; bottom: 20px; right: 20px;
+        width: 180px; height: 180px;
+        background: rgba(0,0,0,0.7);
+        border: 2px solid #ffcc00;
+        z-index: 10;
+    }
+    
+    #gunFlash {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(255,200,0,0.3);
+        pointer-events: none;
+        z-index: 4;
+        opacity: 0;
+        transition: opacity 0.05s;
+    }
+    
+    #statusBar {
+        position: fixed; top: 20px; right: 220px;
+        color: #fff; z-index: 10; pointer-events: none;
+        text-align: right;
+        text-shadow: 2px 2px 0 #000;
+    }
+    .statusItem { font-size: 16px; margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="gunFlash"></div>
+
+<div id="ui">
+    <h1>🛡️ ИНСПЕКТОР РКН</h1>
+    <div class="stat">📋 Арестовано: <span class="val" id="arrested">0</span></div>
+    <div class="stat">🔫 Отстреляно: <span class="val" id="shot">0</span></div>
+    <div class="stat">🚶 Отпущено: <span class="val" id="released">0</span></div>
+    <div class="stat">⏱️ Смена: <span class="val" id="time">180</span> сек</div>
+</div>
+
+<div id="statusBar">
+    <div class="statusItem">🔫 Патроны: <span id="ammo">∞</span></div>
+    <div class="statusItem" id="weaponStatus">🟢 Пистолет готов</div>
+</div>
+
+<div id="crosshair"></div>
+<div id="prompt"></div>
+<div id="lockHint">🖱️ КЛИКНИ ДЛЯ ЗАХВАТА МЫШИ</div>
+
+<div id="actionMenu">
+    <h3 id="menuTitle">ДЕЙСТВИЯ С КОТИКОМ</h3>
+    <div id="menuButtons"></div>
+</div>
+
+<div id="notification">
+    <h2 id="notifTitle"></h2>
+    <div id="notifText"></div>
+</div>
+
+<canvas id="minimap" width="180" height="180"></canvas>
+
+<div id="startScreen">
+    <h1>🐱 СИМУЛЯТОР РКН 3D</h1>
+    <p>Ты — инспектор Роскомнадзора. На улицах города бродят грустные котики-сайты.</p>
+    <p>📱 <b>Проверь телефон</b> котика — есть ли запрещённое приложение</p>
+    <p>🚌 Если нашёл — <b>вызови ПАЗик</b>, котика заберут на 15 суток</p>
+    <p>🔫 Если котик <b>сопротивляется</b> — стреляй из пистолета (ЛКМ)</p>
+    <p>🚶 Если телефон чистый — <b>отпусти</b> котика с миром</p>
+    <p style="color:#ffcc00; margin-top:15px;">WASD — ходить | Мышь — смотреть | E — действия | ЛКМ — стрелять</p>
+    <button class="btn" id="startBtn">НАЧАТЬ СМЕНУ</button>
+</div>
+
+<div id="endScreen" class="hidden">
+    <h1 id="endTitle">СМЕНА ОКОНЧЕНА</h1>
+    <p id="endText"></p>
+    <button class="btn" id="restartBtn">НОВАЯ СМЕНА</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============ AUDIO ============
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const audioCtx = new AudioCtx();
+function beep(freq, dur, type='square', vol=0.1) {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = vol;
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+}
+function shotSound() {
+    beep(180, 0.05, 'sawtooth', 0.3);
+    setTimeout(() => beep(80, 0.1, 'square', 0.2), 20);
+    setTimeout(() => beep(60, 0.15, 'triangle', 0.15), 60);
+}
+function meowSound() {
+    beep(600 + Math.random() * 200, 0.15, 'sine', 0.1);
+    setTimeout(() => beep(400 + Math.random() * 100, 0.2, 'sine', 0.08), 100);
+}
+function busSound() {
+    beep(100, 0.3, 'sawtooth', 0.15);
+    setTimeout(() => beep(120, 0.3, 'sawtooth', 0.15), 200);
+}
+function stampSound() {
+    beep(150, 0.1, 'sawtooth', 0.2);
+    setTimeout(() => beep(80, 0.15, 'square', 0.15), 50);
+}
+
+// ============ THREE.JS SETUP ============
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x6a7a8a);
+scene.fog = new THREE.Fog(0x6a7a8a, 40, 150);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 200);
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xcccccc, 0.7);
+sun.position.set(50, 80, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -80; sun.shadow.camera.right = 80;
+sun.shadow.camera.top = 80; sun.shadow.camera.bottom = -80;
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(300, 300),
+    new THREE.MeshStandardMaterial({ color: 0x4a5a4a })
+);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
+for (let i = -3; i <= 3; i++) {
+    const rH = new THREE.Mesh(new THREE.PlaneGeometry(300, 10), roadMat);
+    rH.rotation.x = -Math.PI/2; rH.position.set(0, 0.01, i * 30);
+    scene.add(rH);
+    const rV = new THREE.Mesh(new THREE.PlaneGeometry(10, 300), roadMat);
+    rV.rotation.x = -Math.PI/2; rV.position.set(i * 30, 0.01, 0);
+    scene.add(rV);
+}
+
+const buildings = [];
+const bColors = [0x6b5d54, 0x7a6a5a, 0x5a4a3a, 0x8a7a6a, 0x9a8a7a];
+for (let gx = -3; gx <= 3; gx++) {
+    for (let gz = -3; gz <= 3; gz++) {
+        const count = 1 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < count; i++) {
+            const w = 5 + Math.random() * 7;
+            const d = 5 + Math.random() * 7;
+            const h = 8 + Math.random() * 16;
+            const b = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d),
+                new THREE.MeshStandardMaterial({ color: bColors[Math.floor(Math.random() * bColors.length)] })
+            );
+            b.position.set(
+                gx * 30 + (Math.random() - 0.5) * 18,
+                h/2,
+                gz * 30 + (Math.random() - 0.5) * 18
+            );
+            b.castShadow = true; b.receiveShadow = true;
+            scene.add(b);
+            buildings.push({ mesh: b, w, d, h });
+        }
+    }
+}
+
+const prisonGroup = new THREE.Group();
+const prisonBody = new THREE.Mesh(
+    new THREE.BoxGeometry(20, 12, 15),
+    new THREE.MeshStandardMaterial({ color: 0x3a3a3a })
+);
+prisonBody.position.y = 6;
+prisonBody.castShadow = true;
+prisonGroup.add(prisonBody);
+
+for (let i = -4; i <= 4; i++) {
+    const bar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.1, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x222222 })
+    );
+    bar.position.set(i * 0.8, 5, 7.6);
+    prisonGroup.add(bar);
+}
+
+const signCanvas = document.createElement('canvas');
+signCanvas.width = 512; signCanvas.height = 128;
+const sctx = signCanvas.getContext('2d');
+sctx.fillStyle = '#222'; sctx.fillRect(0, 0, 512, 128);
+sctx.fillStyle = '#ffcc00';
+sctx.font = 'bold 50px Courier New';
+sctx.textAlign = 'center';
+sctx.fillText('ИЗОЛЯТОР РКН', 256, 75);
+const signTex = new THREE.CanvasTexture(signCanvas);
+const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 2.5),
+    new THREE.MeshBasicMaterial({ map: signTex })
+);
+sign.position.set(0, 11, 7.6);
+prisonGroup.add(sign);
+
+prisonGroup.position.set(120, 0, 120);
+scene.add(prisonGroup);
+
+const player = {
+    pos: new THREE.Vector3(0, 1.7, 0),
+    yaw: 0, pitch: 0,
+    speed: 7, radius: 0.5
+};
+
+function drawSadCat(color, name) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(64, 82, 28, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.arc(64, 48, 24, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.moveTo(45, 32);
+    ctx.lineTo(38, 14);
+    ctx.lineTo(55, 28);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.beginPath();
+    ctx.moveTo(83, 32);
+    ctx.lineTo(90, 14);
+    ctx.lineTo(73, 28);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.fillStyle = '#cc8888';
+    ctx.beginPath();
+    ctx.moveTo(47, 30);
+    ctx.lineTo(42, 18);
+    ctx.lineTo(53, 28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(81, 30);
+    ctx.lineTo(86, 18);
+    ctx.lineTo(75, 28);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(55, 46, 5, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(73, 46, 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(55, 49, 2.5, 0, Math.PI * 2);
+    ctx.arc(73, 49, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(48, 38);
+    ctx.lineTo(58, 41);
+    ctx.moveTo(80, 38);
+    ctx.lineTo(70, 41);
+    ctx.stroke();
+    
+    ctx.fillStyle = '#66ccff';
+    ctx.beginPath();
+    ctx.ellipse(58, 55, 1.5, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    ctx.fillStyle = '#cc6666';
+    ctx.beginPath();
+    ctx.moveTo(64, 52);
+    ctx.lineTo(61, 56);
+    ctx.lineTo(67, 56);
+    ctx.closePath();
+    ctx.fill();
+    
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(58, 62);
+    ctx.quadraticCurveTo(64, 58, 70, 62);
+    ctx.stroke();
+    
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(42, 54); ctx.lineTo(28, 58);
+    ctx.moveTo(42, 58); ctx.lineTo(28, 62);
+    ctx.moveTo(86, 54); ctx.lineTo(100, 58);
+    ctx.moveTo(86, 58); ctx.lineTo(100, 62);
+    ctx.stroke();
+    
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(88, 95);
+    ctx.quadraticCurveTo(105, 100, 110, 115);
+    ctx.stroke();
+    
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(8, 105, 112, 20);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(name, 64, 118);
+    
+    return c;
+}
+
+const sites = [
+    { name: 'Telegram', color: '#229ED9', fine: 50000, resistance: 0.5 },
+    { name: 'Wikipedia', color: '#555555', fine: 30000, resistance: 0.1 },
+    { name: 'VPN Сервис', color: '#00cc66', fine: 100000, resistance: 0.7 },
+    { name: 'Discord', color: '#5865F2', fine: 40000, resistance: 0.3 },
+    { name: 'Steam', color: '#1b2838', fine: 60000, resistance: 0.2 },
+    { name: 'Instagram', color: '#E1306C', fine: 45000, resistance: 0.4 },
+    { name: 'LinkedIn', color: '#0A66C2', fine: 35000, resistance: 0.15 },
+    { name: 'Pinterest', color: '#E60023', fine: 25000, resistance: 0.1 },
+    { name: 'PayPal', color: '#003087', fine: 80000, resistance: 0.5 },
+    { name: 'Reddit', color: '#FF4500', fine: 55000, resistance: 0.35 },
+    { name: 'Twitch', color: '#9146FF', fine: 70000, resistance: 0.45 },
+    { name: 'Zoom', color: '#2D8CFF', fine: 40000, resistance: 0.2 },
+    { name: 'Signal', color: '#3A76F0', fine: 120000, resistance: 0.8 },
+    { name: 'Tor Browser', color: '#7D4698', fine: 150000, resistance: 0.9 },
+    { name: 'WhatsApp', color: '#25D366', fine: 50000, resistance: 0.3 },
+];
+
+const BANNED_APPS = [
+    { name: 'Telegram', icon: '📱' },
+    { name: 'VPN', icon: '🔓' },
+    { name: 'Discord', icon: '💬' },
+    { name: 'Signal', icon: '🔒' },
+    { name: 'Tor', icon: '🧅' },
+    { name: 'Instagram*', icon: '📷' },
+    { name: 'WhatsApp', icon: '☎️' },
+];
+
+const npcs = [];
+function spawnNPCs() {
+    for (const s of sites) {
+        const group = new THREE.Group();
+        
+        const catCanvas = drawSadCat(s.color, s.name);
+        const catTex = new THREE.CanvasTexture(catCanvas);
+        const catSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: catTex }));
+        catSprite.scale.set(2, 2, 2);
+        catSprite.position.y = 1;
+        group.add(catSprite);
+        
+        let x, z;
+        do {
+            x = (Math.random() - 0.5) * 140;
+            z = (Math.random() - 0.5) * 140;
+        } while (Math.hypot(x, z) < 12);
+        
+        group.position.set(x, 0, z);
+        scene.add(group);
+        
+        const hasBannedApp = Math.random() < 0.5;
+        const bannedApp = hasBannedApp ? BANNED_APPS[Math.floor(Math.random() * BANNED_APPS.length)] : null;
+        
+        npcs.push({
+            mesh: group,
+            sprite: catSprite,
+            data: s,
+            state: 'idle',
+            hasBannedApp,
+            bannedApp,
+            willResist: Math.random() < s.resistance,
+            hp: 2,
+            bobPhase: Math.random() * Math.PI * 2,
+            wanderDir: new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(),
+            wanderTimer: 0
+        });
+    }
+}
+
+const buses = [];
+function createBus(targetNPC) {
+    const bus = new THREE.Group();
+    
+    const body = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 2.5, 1.8),
+        new THREE.MeshStandardMaterial({ color: 0xf4c430 })
+    );
+    body.position.y = 1.5;
+    body.castShadow = true;
+    bus.add(body);
+    
+    const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(3.8, 0.3, 1.7),
+        new THREE.MeshStandardMaterial({ color: 0xd4a420 })
+    );
+    roof.position.y = 2.9;
+    bus.add(roof);
+    
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x333355, emissive: 0x111133 });
+    for (let i = -1; i <= 1; i++) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), winMat);
+        win.position.set(i * 1.1, 1.8, 0.91);
+        bus.add(win);
+        const win2 = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), winMat);
+        win2.position.set(i * 1.1, 1.8, -0.91);
+        win2.rotation.y = Math.PI;
+        bus.add(win2);
+    }
+    
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+    const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12);
+    [[-1.3, 0.4, 1], [1.3, 0.4, 1], [-1.3, 0.4, -1], [1.3, 0.4, -1]].forEach(([x,y,z]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.rotation.x = Math.PI/2;
+        w.position.set(x, y, z);
+        bus.add(w);
+    });
+    
+    const signC = document.createElement('canvas');
+    signC.width = 256; signC.height = 64;
+    const sctx2 = signC.getContext('2d');
+    sctx2.fillStyle = '#f4c430'; sctx2.fillRect(0, 0, 256, 64);
+    sctx2.fillStyle = '#000';
+    sctx2.font = 'bold 40px Courier New';
+    sctx2.textAlign = 'center';
+    sctx2.fillText('ПАЗ-ОМОН', 128, 42);
+    const signTex2 = new THREE.CanvasTexture(signC);
+    const signMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 0.5),
+        new THREE.MeshBasicMaterial({ map: signTex2 })
+    );
+    signMesh.position.set(0, 2.3, 0.92);
+    bus.add(signMesh);
+    
+    const angle = Math.random() * Math.PI * 2;
+    const startDist = 80;
+    bus.position.set(
+        player.pos.x + Math.cos(angle) * startDist,
+        0,
+        player.pos.z + Math.sin(angle) * startDist
+    );
+    
+    scene.add(bus);
+    buses.push({
+        mesh: bus,
+        target: targetNPC,
+        phase: 'arriving',
+        loadTimer: 0
+    });
+    busSound();
+}
+
+const keys = {};
+let mouseLocked = false;
+let menuOpen = false;
+let currentNPC = null;
+
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'KeyE' && gameRunning && !menuOpen) {
+        openActionMenu();
+    }
+    if (e.code === 'Escape' && menuOpen) {
+        closeActionMenu();
+    }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+canvas.addEventListener('click', () => {
+    if (!gameRunning) return;
+    if (!mouseLocked && !menuOpen) {
+        canvas.requestPointerLock();
+    } else if (mouseLocked && !menuOpen) {
+        shoot();
+    }
+});
+
+document.addEventListener('pointerlockchange', () => {
+    mouseLocked = document.pointerLockElement === canvas;
+    updateLockHint();
+});
+
+document.addEventListener('mousemove', e => {
+    if (!mouseLocked || menuOpen) return;
+    player.yaw -= e.movementX * 0.002;
+    player.pitch -= e.movementY * 0.002;
+    player.pitch = Math.max(-Math.PI/2 + 0.1, Math.min(Math.PI/2 - 0.1, player.pitch));
+});
+
+function updateLockHint() {
+    const hint = document.getElementById('lockHint');
+    if (gameRunning && !mouseLocked && !menuOpen) {
+        hint.style.display = 'block';
+    } else {
+        hint.style.display = 'none';
+    }
+}
+
+function findNearestNPC() {
+    let best = null, bestDist = 3.5;
+    for (const n of npcs) {
+        if (n.state !== 'idle') continue;
+        const d = n.mesh.position.distanceTo(player.pos);
+        if (d < bestDist) { bestDist = d; best = n; }
+    }
+    return best;
+}
+
+function openActionMenu() {
+    const n = findNearestNPC();
+    if (!n) return;
+    currentNPC = n;
+    menuOpen = true;
+    
+    // Exit pointer lock to allow clicking menu buttons
+    if (mouseLocked) {
+        document.exitPointerLock();
+    }
+    
+    const menu = document.getElementById('actionMenu');
+    const btns = document.getElementById('menuButtons');
+    document.getElementById('menuTitle').textContent = `КОТИК: ${n.data.name.toUpperCase()}`;
+    btns.innerHTML = '';
+    
+    const b1 = document.createElement('button');
+    b1.className = 'actionBtn';
+    b1.textContent = '📱 Проверить телефон';
+    b1.onclick = (e) => { e.stopPropagation(); checkPhone(); };
+    btns.appendChild(b1);
+    
+    const b2 = document.createElement('button');
+    b2.className = 'actionBtn good';
+    b2.textContent = '🚶 Отпустить (чистый)';
+    b2.onclick = (e) => { e.stopPropagation(); releaseCat(); };
+    btns.appendChild(b2);
+    
+    const b3 = document.createElement('button');
+    b3.className = 'actionBtn';
+    b3.textContent = '❌ Отмена';
+    b3.onclick = (e) => { e.stopPropagation(); closeActionMenu(); };
+    btns.appendChild(b3);
+    
+    menu.style.display = 'block';
+}
+
+function closeActionMenu() {
+    menuOpen = false;
+    currentNPC = null;
+    document.getElementById('actionMenu').style.display = 'none';
+    // Don't auto-request pointer lock - wait for user click
+    updateLockHint();
+}
+
+function showNotification(title, text, duration = 2500) {
+    const n = document.getElementById('notification');
+    document.getElementById('notifTitle').textContent = title;
+    document.getElementById('notifText').innerHTML = text;
+    n.style.display = 'block';
+    setTimeout(() => { n.style.display = 'none'; }, duration);
+}
+
+function checkPhone() {
+    const n = currentNPC;
+    closeActionMenu();
+    
+    showNotification('📱 ПРОВЕРКА ТЕЛЕФОНА...', '<i>Сканируем приложения...</i>', 1500);
+    stampSound();
+    
+    setTimeout(() => {
+        if (n.hasBannedApp) {
+            n.state = 'checked_guilty';
+            showNotification(
+                '⚠️ НАРУШЕНИЕ!',
+                `Обнаружено запрещённое приложение: <span class="app">${n.bannedApp.icon} ${n.bannedApp.name}</span><br><br>Штраф: <b>${n.data.fine.toLocaleString('ru-RU')} ₽</b>`,
+                3000
+            );
+            meowSound();
+            n.sprite.material.color.setHex(0xff6666);
+            
+            if (n.willResist) {
+                setTimeout(() => {
+                    if (n.state === 'checked_guilty') {
+                        n.state = 'resisting';
+                        showNotification('🔥 СОПРОТИВЛЕНИЕ!', 'Котик пытается убежать! Стреляй на поражение!', 2500);
+                    }
+                }, 2000);
+            } else {
+                setTimeout(() => openGuiltyMenu(n), 3200);
+            }
+        } else {
+            n.state = 'checked_innocent';
+            showNotification(
+                '✅ ТЕЛЕФОН ЧИСТ',
+                'Запрещённых приложений не обнаружено.<br>Котик может идти с миром.',
+                2500
+            );
+            setTimeout(() => openInnocentMenu(n), 2700);
+        }
+    }, 1500);
+}
+
+function openGuiltyMenu(n) {
+    if (n.state !== 'checked_guilty') return;
+    currentNPC = n;
+    menuOpen = true;
+    if (mouseLocked) document.exitPointerLock();
+    
+    const menu = document.getElementById('actionMenu');
+    const btns = document.getElementById('menuButtons');
+    document.getElementById('menuTitle').textContent = `ВИНОВЕН: ${n.data.name.toUpperCase()}`;
+    btns.innerHTML = '';
+    
+    const b1 = document.createElement('button');
+    b1.className = 'actionBtn danger';
+    b1.textContent = '🚌 Вызвать ПАЗик (15 суток)';
+    b1.onclick = (e) => { e.stopPropagation(); callBus(); };
+    btns.appendChild(b1);
+    
+    const b2 = document.createElement('button');
+    b2.className = 'actionBtn';
+    b2.textContent = '❌ Отмена';
+    b2.onclick = (e) => { e.stopPropagation(); closeActionMenu(); };
+    btns.appendChild(b2);
+    
+    menu.style.display = 'block';
+}
+
+function openInnocentMenu(n) {
+    if (n.state !== 'checked_innocent') return;
+    currentNPC = n;
+    menuOpen = true;
+    if (mouseLocked) document.exitPointerLock();
+    
+    const menu = document.getElementById('actionMenu');
+    const btns = document.getElementById('menuButtons');
+    document.getElementById('menuTitle').textContent = `ЧИСТ: ${n.data.name.toUpperCase()}`;
+    btns.innerHTML = '';
+    
+    const b1 = document.createElement('button');
+    b1.className = 'actionBtn good';
+    b1.textContent = '🚶 Отпустить с миром';
+    b1.onclick = (e) => { e.stopPropagation(); releaseCat(); };
+    btns.appendChild(b1);
+    
+    const b2 = document.createElement('button');
+    b2.className = 'actionBtn danger';
+    b2.textContent = '⚖️ Всё равно арестовать (незаконно!)';
+    b2.onclick = (e) => {
+        e.stopPropagation();
+        n.state = 'checked_guilty';
+        closeActionMenu();
+        showNotification('⚠️ НЕЗАКОННЫЙ АРЕСТ', 'Вы арестовали чистого котика. ПАЗик всё равно приедет.', 3000);
+        setTimeout(() => openGuiltyMenu(n), 3200);
+    };
+    btns.appendChild(b2);
+    
+    const b3 = document.createElement('button');
+    b3.className = 'actionBtn';
+    b3.textContent = '❌ Отмена';
+    b3.onclick = (e) => { e.stopPropagation(); closeActionMenu(); };
+    btns.appendChild(b3);
+    
+    menu.style.display = 'block';
+}
+
+function callBus() {
+    const n = currentNPC;
+    closeActionMenu();
+    showNotification('🚌 ПАЗИК ВЫЗВАН', 'Автозак уже едет за нарушителем!<br>Срок: <b>15 суток</b>', 2500);
+    createBus(n);
+}
+
+function releaseCat() {
+    const n = currentNPC;
+    closeActionMenu();
+    n.state = 'released';
+    releasedCount++;
+    document.getElementById('released').textContent = releasedCount;
+    showNotification('🚶 ОТПУЩЕН', `${n.data.name} уходит с миром.<br>Совесть чиста.`, 2000);
+    
+    const awayDir = new THREE.Vector3().subVectors(n.mesh.position, player.pos).normalize();
+    const start = performance.now();
+    function walkAway() {
+        const t = (performance.now() - start) / 1000;
+        if (t > 3 || n.state === 'shot') {
+            n.mesh.visible = false;
+            return;
+        }
+        n.mesh.position.add(awayDir.clone().multiplyScalar(3 * 0.016));
+        n.mesh.children[0].position.y = 1 + Math.sin(t * 8) * 0.1;
+        requestAnimationFrame(walkAway);
+    }
+    walkAway();
+}
+
+function shoot() {
+    if (!gameRunning || menuOpen) return;
+    shotSound();
+    
+    const flash = document.getElementById('gunFlash');
+    flash.style.opacity = '1';
+    setTimeout(() => { flash.style.opacity = '0'; }, 50);
+    
+    for (const n of npcs) {
+        if (n.state === 'arrested' || n.state === 'released' || !n.mesh.visible) continue;
+        const sprite = n.sprite;
+        const spritePos = new THREE.Vector3();
+        sprite.getWorldPosition(spritePos);
+        const dist = spritePos.distanceTo(camera.position);
+        
+        const dir = spritePos.clone().sub(camera.position).normalize();
+        const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const angle = dir.angleTo(camDir);
+        
+        if (angle < 0.15 && dist < 30) {
+            n.hp--;
+            meowSound();
+            createHitEffect(spritePos);
+            
+            if (n.hp <= 0) {
+                n.state = 'shot';
+                shotCount++;
+                document.getElementById('shot').textContent = shotCount;
+                showNotification('🔫 ПОРАЖЁН', `${n.data.name} нейтрализован.<br>Сопротивление подавлено.`, 2000);
+                const startTime = performance.now();
+                function fall() {
+                    const t = (performance.now() - startTime) / 1000;
+                    if (t > 1) {
+                        n.mesh.visible = false;
+                        return;
+                    }
+                    n.mesh.rotation.z = t * Math.PI/2;
+                    n.mesh.position.y = -t * 0.5;
+                    requestAnimationFrame(fall);
+                }
+                fall();
+            } else {
+                showNotification('💥 РАНЕН', `${n.data.name} ранен, но ещё сопротивляется!`, 1500);
+            }
+            return;
+        }
+    }
+}
+
+function createHitEffect(pos) {
+    const particles = [];
+    for (let i = 0; i < 15; i++) {
+        const p = new THREE.Mesh(
+            new THREE.SphereGeometry(0.08, 4, 4),
+            new THREE.MeshBasicMaterial({ color: 0xff3344 })
+        );
+        p.position.copy(pos);
+        p.userData.vel = new THREE.Vector3(
+            (Math.random() - 0.5) * 3,
+            Math.random() * 3,
+            (Math.random() - 0.5) * 3
+        );
+        p.userData.life = 1;
+        scene.add(p);
+        particles.push(p);
+    }
+    const startTime = performance.now();
+    function anim() {
+        const t = (performance.now() - startTime) / 1000;
+        if (t > 1) {
+            particles.forEach(p => scene.remove(p));
+            return;
+        }
+        particles.forEach(p => {
+            p.position.add(p.userData.vel.clone().multiplyScalar(0.016));
+            p.userData.vel.y -= 9.8 * 0.016;
+            p.material.opacity = 1 - t;
+            p.material.transparent = true;
+        });
+        requestAnimationFrame(anim);
+    }
+    anim();
+}
+
+function checkBuildingCollision(pos) {
+    for (const b of buildings) {
+        const dx = Math.abs(pos.x - b.mesh.position.x);
+        const dz = Math.abs(pos.z - b.mesh.position.z);
+        if (dx < b.w/2 + player.radius && dz < b.d/2 + player.radius) return true;
+    }
+    return false;
+}
+
+let gameRunning = false;
+let arrestedCount = 0, shotCount = 0, releasedCount = 0;
+let timeLeft = 180;
+let lastTime = 0;
+let timerInterval;
+
+function startGame() {
+    npcs.forEach(n => scene.remove(n.mesh));
+    npcs.length = 0;
+    buses.forEach(b => scene.remove(b.mesh));
+    buses.length = 0;
+    
+    spawnNPCs();
+    player.pos.set(0, 1.7, 0);
+    player.yaw = 0; player.pitch = 0;
+    arrestedCount = 0; shotCount = 0; releasedCount = 0; timeLeft = 180;
+    document.getElementById('arrested').textContent = 0;
+    document.getElementById('shot').textContent = 0;
+    document.getElementById('released').textContent = 0;
+    document.getElementById('time').textContent = 180;
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('endScreen').classList.add('hidden');
+    gameRunning = true;
+    lastTime = performance.now();
+    
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        if (!gameRunning) return;
+        timeLeft--;
+        document.getElementById('time').textContent = timeLeft;
+        if (timeLeft <= 0) endGame();
+    }, 1000);
+    
+    canvas.requestPointerLock();
+    updateLockHint();
+    animate();
+}
+
+function endGame() {
+    gameRunning = false;
+    document.exitPointerLock();
+    const title = document.getElementById('endTitle');
+    const text = document.getElementById('endText');
+    const total = arrestedCount * 15;
+    title.textContent = '📋 СМЕНА ОКОНЧЕНА';
+    title.style.color = '#ffcc00';
+    text.innerHTML = `
+        🚌 Арестовано (отправлено в ПАЗике): <b style="color:#ff3344">${arrestedCount}</b> котиков<br>
+        🔫 Нейтрализовано огнестрелом: <b style="color:#ff3344">${shotCount}</b><br>
+        🚶 Отпущено с миром: <b style="color:#00ff88">${releasedCount}</b><br>
+        ⏱️ Суммарный срок выдан: <b style="color:#ffcc00">${total} суток</b><br><br>
+        ${arrestedCount >= 8 ? '🏆 Отличная работа, товарищ! Премия!' :
+          arrestedCount >= 4 ? '👍 Неплохо, но можно лучше.' :
+          '📉 Руководство недовольно. Меньше котиков на свободе!'}
+    `;
+    document.getElementById('endScreen').classList.remove('hidden');
+}
+
+const miniCanvas = document.getElementById('minimap');
+const mctx = miniCanvas.getContext('2d');
+function drawMinimap() {
+    mctx.fillStyle = 'rgba(0,0,0,0.8)';
+    mctx.fillRect(0, 0, 180, 180);
+    const scale = 0.9;
+    const cx = 90, cy = 90;
+    
+    mctx.fillStyle = '#555';
+    for (const b of buildings) {
+        const x = cx + (b.mesh.position.x - player.pos.x) * scale;
+        const y = cy + (b.mesh.position.z - player.pos.z) * scale;
+        if (x < -20 || x > 200 || y < -20 || y > 200) continue;
+        mctx.fillRect(x - b.w*scale/2, y - b.d*scale/2, b.w*scale, b.d*scale);
+    }
+    
+    const px = cx + (prisonGroup.position.x - player.pos.x) * scale;
+    const py = cy + (prisonGroup.position.z - player.pos.z) * scale;
+    if (px > -10 && px < 190 && py > -10 && py < 190) {
+        mctx.fillStyle = '#ff3344';
+        mctx.fillRect(px - 6, py - 4, 12, 8);
+    }
+    
+    for (const n of npcs) {
+        if (!n.mesh.visible) continue;
+        const x = cx + (n.mesh.position.x - player.pos.x) * scale;
+        const y = cy + (n.mesh.position.z - player.pos.z) * scale;
+        if (x < 0 || x > 180 || y < 0 || y > 180) continue;
+        let color = n.data.color;
+        if (n.state === 'checked_guilty' || n.state === 'resisting') color = '#ff3344';
+        else if (n.state === 'checked_innocent') color = '#00ff88';
+        mctx.fillStyle = color;
+        mctx.beginPath();
+        mctx.arc(x, y, 3, 0, Math.PI*2);
+        mctx.fill();
+    }
+    
+    for (const b of buses) {
+        const x = cx + (b.mesh.position.x - player.pos.x) * scale;
+        const y = cy + (b.mesh.position.z - player.pos.z) * scale;
+        if (x < 0 || x > 180 || y < 0 || y > 180) continue;
+        mctx.fillStyle = '#f4c430';
+        mctx.fillRect(x - 4, y - 2, 8, 4);
+    }
+    
+    mctx.fillStyle = '#ffcc00';
+    mctx.beginPath();
+    mctx.arc(cx, cy, 4, 0, Math.PI*2);
+    mctx.fill();
+    mctx.strokeStyle = '#ffcc00';
+    mctx.lineWidth = 2;
+    mctx.beginPath();
+    mctx.moveTo(cx, cy);
+    mctx.lineTo(cx - Math.sin(player.yaw) * 12, cy - Math.cos(player.yaw) * 12);
+    mctx.stroke();
+}
+
+function animate() {
+    if (!gameRunning) return;
+    requestAnimationFrame(animate);
+    
+    const now = performance.now();
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
+    
+    // Movement ALWAYS works when menu is closed (even without pointer lock)
+    if (!menuOpen) {
+        const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+        const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+        const move = new THREE.Vector3();
+        if (keys['KeyW'] || keys['ArrowUp']) move.add(forward);
+        if (keys['KeyS'] || keys['ArrowDown']) move.sub(forward);
+        if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+        if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+        
+        if (move.lengthSq() > 0) {
+            move.normalize().multiplyScalar(player.speed * dt);
+            const tryX = player.pos.clone(); tryX.x += move.x;
+            if (!checkBuildingCollision(tryX)) player.pos.x = tryX.x;
+            const tryZ = player.pos.clone(); tryZ.z += move.z;
+            if (!checkBuildingCollision(tryZ)) player.pos.z = tryZ.z;
+            player.pos.x = Math.max(-140, Math.min(140, player.pos.x));
+            player.pos.z = Math.max(-140, Math.min(140, player.pos.z));
+        }
+    }
+    
+    for (const n of npcs) {
+        if (!n.mesh.visible) continue;
+        if (n.state === 'arrested' || n.state === 'released' || n.state === 'shot') continue;
+        
+        const toPlayer = new THREE.Vector3().subVectors(player.pos, n.mesh.position);
+        const dist = toPlayer.length();
+        
+        if (n.state === 'resisting') {
+            const fleeDir = toPlayer.clone().normalize().multiplyScalar(-1);
+            fleeDir.x += (Math.random() - 0.5) * 0.3;
+            fleeDir.z += (Math.random() - 0.5) * 0.3;
+            fleeDir.normalize();
+            const newPos = n.mesh.position.clone().add(fleeDir.multiplyScalar(5 * dt));
+            let blocked = false;
+            for (const b of buildings) {
+                const dx = Math.abs(newPos.x - b.mesh.position.x);
+                const dz = Math.abs(newPos.z - b.mesh.position.z);
+                if (dx < b.w/2 + 0.8 && dz < b.d/2 + 0.8) { blocked = true; break; }
+            }
+            if (!blocked && Math.abs(newPos.x) < 140 && Math.abs(newPos.z) < 140) {
+                n.mesh.position.copy(newPos);
+            }
+            n.mesh.rotation.y = Math.atan2(fleeDir.x, fleeDir.z);
+            n.bobPhase += dt * 10;
+            n.sprite.position.y = 1 + Math.abs(Math.sin(n.bobPhase)) * 0.2;
+            continue;
+        }
+        
+        if (n.state === 'idle' || n.state === 'checked_guilty' || n.state === 'checked_innocent') {
+            n.wanderTimer -= dt;
+            if (n.wanderTimer <= 0) {
+                n.wanderDir.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+                n.wanderTimer = 2 + Math.random() * 3;
+            }
+            const newPos = n.mesh.position.clone().add(n.wanderDir.clone().multiplyScalar(1.5 * dt));
+            let blocked = false;
+            for (const b of buildings) {
+                const dx = Math.abs(newPos.x - b.mesh.position.x);
+                const dz = Math.abs(newPos.z - b.mesh.position.z);
+                if (dx < b.w/2 + 0.8 && dz < b.d/2 + 0.8) { blocked = true; break; }
+            }
+            if (!blocked && Math.abs(newPos.x) < 140 && Math.abs(newPos.z) < 140) {
+                n.mesh.position.copy(newPos);
+            } else {
+                n.wanderDir.multiplyScalar(-1);
+            }
+            n.mesh.rotation.y = Math.atan2(n.wanderDir.x, n.wanderDir.z);
+            n.bobPhase += dt * 2;
+            n.sprite.position.y = 1 + Math.sin(n.bobPhase) * 0.08;
+            
+            if (dist < 8) {
+                const angle = Math.atan2(toPlayer.x, toPlayer.z);
+                n.mesh.rotation.y = angle;
+            }
+        }
+    }
+    
+    for (let i = buses.length - 1; i >= 0; i--) {
+        const b = buses[i];
+        if (b.phase === 'arriving') {
+            const target = b.target.mesh.position.clone();
+            target.y = 0;
+            const dir = target.clone().sub(b.mesh.position);
+            const dist = dir.length();
+            if (dist < 3) {
+                b.phase = 'loading';
+                b.loadTimer = 0;
+                showNotification('🚌 ПОГРУЗКА', 'Котика загружают в ПАЗик...', 2000);
+            } else {
+                dir.normalize().multiplyScalar(8 * dt);
+                b.mesh.position.add(dir);
+                b.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+            }
+        } else if (b.phase === 'loading') {
+            b.loadTimer += dt;
+            if (b.loadTimer > 2) {
+                b.phase = 'leaving';
+                b.target.state = 'arrested';
+                b.target.mesh.visible = false;
+                arrestedCount++;
+                document.getElementById('arrested').textContent = arrestedCount;
+                showNotification('✅ АРЕСТОВАН НА 15 СУТОК', `${b.target.data.name} отправляется в изолятор.`, 2000);
+            }
+        } else if (b.phase === 'leaving') {
+            const dir = prisonGroup.position.clone().sub(b.mesh.position);
+            dir.y = 0;
+            const dist = dir.length();
+            if (dist < 15) {
+                scene.remove(b.mesh);
+                buses.splice(i, 1);
+            } else {
+                dir.normalize().multiplyScalar(10 * dt);
+                b.mesh.position.add(dir);
+                b.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+            }
+        }
+    }
+    
+    camera.position.copy(player.pos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+    
+    const prompt = document.getElementById('prompt');
+    if (!menuOpen) {
+        const n = findNearestNPC();
+        if (n) {
+            prompt.style.display = 'block';
+            prompt.innerHTML = `Рядом: <b style="color:#ffcc00">${n.data.name}</b><br><small>Нажми <b>E</b> для взаимодействия</small>`;
+        } else {
+            prompt.style.display = 'none';
+        }
+    } else {
+        prompt.style.display = 'none';
+    }
+    
+    drawMinimap();
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+document.getElementById('startBtn').addEventListener('click', () => {
+    audioCtx.resume();
+    startGame();
+});
+document.getElementById('restartBtn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
